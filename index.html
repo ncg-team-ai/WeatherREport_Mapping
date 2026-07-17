@@ -466,11 +466,13 @@ document.getElementById('modal').addEventListener('click',e=>{ if(e.target.id===
 document.getElementById('mSave').addEventListener('click',()=>download('combined.svg', allSVG()));
 
 document.getElementById('bulk').value =
-'(3) 호우 예비특보\n'+
-'o 07월 14일 오후(12시~18시) : 서해5도(백령도.대청도)\n'+
-'o 07월 14일 저녁(18시~21시) : 경기도(안산, 시흥, 김포, 평택, 화성), 서해5도(연평도.우도), 인천\n'+
-'o 07월 14일 밤(18시~24시) : 강원도(철원, 화천)\n'+
-'o 07월 14일 밤(21시~24시) : 경기도(동두천, 연천, 포천, 고양, 양주, 의정부, 파주동북부, 파주서북부, 파주남부)';
+
+'* 예상 강수량(16~17일)\n'+
+'대전.충남남부, 충북남부: 20~60mm\n'+
+'전북, 광주.전남: 30~80mm\n'+
+'부산.울산.경남: 30~80mm\n'+ 
+'대구.경북: 20~60mm\n'+
+'제주도: 5~30mm';
 splitBulk(true);
 </script>
 </body>
