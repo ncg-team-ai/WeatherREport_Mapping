@@ -55,6 +55,8 @@
   #map path.zone.lit{stroke:#ffffff;stroke-width:.6}
   #map.noline path.zone{stroke:none}
   #map.noline #paintLayer path{stroke:none}
+  #map #provLayer path{fill:none;stroke:var(--prov-stroke,#5b6b7a);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+  #map.noprov #provLayer{display:none}
   .legend{position:absolute;left:18px;bottom:18px;cursor:move;user-select:none;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:170px;box-shadow:0 6px 24px rgba(20,30,50,.10)}
   .legend h4{margin:0 0 8px;font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
   .legend .li{display:flex;align-items:center;gap:9px;padding:3px 0;font-size:12.5px}
@@ -92,7 +94,6 @@
         <label>빠른 시작 — 여러 줄 통째로 붙여넣기</label>
         <textarea id="bulk" rows="5" placeholder="통보문을 붙여넣으세요"></textarea>
         <div class="row" style="margin-top:8px">
-          <button class="btn primary sm" id="bulkSplit">줄마다 종류로 나누기</button>
           <button class="btn ghost sm" id="bulkOne">한 종류로 담기</button>
         </div>
       </div>
@@ -122,6 +123,9 @@
           <div class="sec">베이스 지도</div>
           <button data-base="on">구역 경계 보이기</button>
           <button data-base="off">구역 경계 숨기기</button>
+          <div class="sec">광역시도 경계</div>
+          <button data-prov="on">시도 경계 보이기</button>
+          <button data-prov="off">시도 경계 숨기기</button>
           <div class="sec">전체</div>
           <button id="clearAll">모두 지우기</button>
         </div>
@@ -266,7 +270,9 @@ function extractItems(seg){
 function resolveItem(it){
   const codes=[]; const unmatched=[];
   if(it.kind==='cities'){
-    it.cities.forEach(c=>{ const h=resolveBare(c,it.prov); if(h.length) h.forEach(x=>codes.push(x)); else unmatched.push(c); });
+    it.cities.forEach(c=>{ let h=resolveBare(c,it.prov);
+      if(!h.length && it.prov){ h=resolveBare(it.prov+c, it.prov); }   // NEW: 시도 접두어 붙여 재시도 (예: '동남권'→'서울동남권')
+      if(h.length) h.forEach(x=>codes.push(x)); else unmatched.push(c); });
   } else if(it.kind==='exclude'){
     const base=resolveBare(it.base,it.prov); if(!base.length) unmatched.push(it.base);
     const minus=new Set(); it.minus.forEach(mm=>resolveBare(mm,it.prov).forEach(x=>minus.add(x)));
@@ -305,7 +311,7 @@ function resolveText(text){
   return {codes:codes,unmatched:unmatched};
 }
 
-let cards=[]; let uid=1; let showBorders=true;
+let cards=[]; let uid=1; let showBorders=true; let showProv=true;
 
 const svg=document.getElementById('map');
 svg.setAttribute('viewBox','0 0 '+VB.W+' '+VB.H);
@@ -313,7 +319,10 @@ svg.setAttribute('preserveAspectRatio','xMidYMid meet');
 (function buildBase(){
   let html='<g id="baseLayer">';
   feats.forEach(f=>{ html+='<path class="zone" data-code="'+f.properties.code+'" d="'+PATHS[f.properties.code]+'"></path>'; });
-  html+='</g><g id="paintLayer"></g>';
+  html+='</g>';
+  // 시도(광역시도) 경계: zip 3종의 '시도경계 외곽선'과 동일한 미리계산 경로(PROV_LINE_PATH)를 그대로 사용
+  html+='<g id="provLayer"></g>';   // 채우기는 아래 initProvLayer()에서 (PROV_LINE_PATH 정의 이후)
+  html+='<g id="paintLayer"></g>';
   svg.innerHTML=html;
 })();
 const pathEls={};
@@ -332,6 +341,7 @@ function computePaint(){
 function render(){
   const r=computePaint(); const paint=r.paint;
   svg.classList.toggle('noline', !showBorders);
+  svg.classList.toggle('noprov', !showProv);
   let ph='';
   feats.forEach(f=>{ const c=f.properties.code, hit=paint[c]; if(hit){ ph+='<path fill="'+hit.color+'" stroke="#ffffff" stroke-width="0.6" d="'+PATHS[c]+'"></path>'; } });
   document.getElementById('paintLayer').innerHTML=ph;
@@ -398,7 +408,6 @@ function splitBulk(perLine){
   if(!cards.length) addCard();
   render();
 }
-document.getElementById('bulkSplit').addEventListener('click',()=>splitBulk(true));
 document.getElementById('bulkOne').addEventListener('click',()=>splitBulk(false));
 document.getElementById('addCard').addEventListener('click',()=>addCard());
 
@@ -409,6 +418,7 @@ document.getElementById('linkBtn').addEventListener('click',e=>{ e.stopPropagati
 document.addEventListener('click',()=>{ menu.classList.remove('open'); linkMenu.classList.remove('open'); });
 menu.querySelector('.pop').addEventListener('click',e=>e.stopPropagation());
 menu.querySelectorAll('[data-base]').forEach(b=>b.addEventListener('click',()=>{ showBorders=b.dataset.base==='on'; menu.classList.remove('open'); render(); }));
+menu.querySelectorAll('[data-prov]').forEach(b=>b.addEventListener('click',()=>{ showProv=b.dataset.prov==='on'; menu.classList.remove('open'); render(); }));
 document.getElementById('clearAll').addEventListener('click',()=>{ cards=[]; document.getElementById('cards').innerHTML=''; document.getElementById('bulk').value=''; addCard(); menu.classList.remove('open'); render(); });
 (function makeLegendDraggable(){
   const lg=document.getElementById('legend'); let dx=0,dy=0,drag=false;
@@ -562,6 +572,9 @@ document.getElementById('bulk').value =
 '경상북도(고령군,칠곡군,청송군),대구광역시(군위군,달성군북부)\n'+
 '전라남도(고흥군북부,완도군(여서도 제외))';
 splitBulk(true);
+
+function initProvLayer(){ const g=document.getElementById('provLayer'); if(g && typeof PROV_LINE_PATH==='string'){ g.innerHTML='<path d="'+PROV_LINE_PATH+'"></path>'; } }
+initProvLayer();
 </script>
 </body>
 </html>
