@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>예.특보구역 매핑 v7.11</title>
+<title>예.특보구역 매핑 v7.12</title>
 <style>
   :root{
     --bg:#f6f7f9; --panel:#ffffff; --line:#e2e6ea; --line2:#eef1f4;
@@ -90,7 +90,7 @@
 <div class="app">
   <aside class="left">
     <div class="brand">
-      <h1>예.특보구역 매핑 v7.11</h1>
+      <h1>예.특보구역 매핑 v7.12</h1>
       <p>통보문 텍스트를 붙여넣고 색을 고르면 한반도 235개 특보구역에 자동으로 칠해집니다. 베이스·색깔별 벡터로 내보내기.</p>
     </div>
     <div class="scroll">
@@ -408,7 +408,15 @@ const FTABLE={
 "강원중.남부내륙.산지":["L1020300","L1020800","L1021100","L1021200","L1021600","L1021920","L1022020","L1022410","L1022610","L1022620","L1022710"],
 "경북중.북부":["L1070200","L1070400","L1070500","L1070700","L1071200","L1071300","L1071400","L1071600","L1071700","L1071800","L1072200","L1072710","L1072720","L1072730","L1072810","L1072820","L1072910","L1072920","L1073010","L1073020"]
 };
-function resolveBare(token, prov){
+/* ===== v7.12: 태백 편입 규칙 — 직접 명명('태백'포함) 또는 광역('강원'/'강원도')일 때만 포함,
+   그 외 모든 방위/지형 조합에서는 태백(L1020300) 제외 ===== */
+function _stripTaebaek(token, codes){
+  if(/태백/.test(token)) return codes;                 // 직접 명명
+  if(token==='강원'||token==='강원도') return codes;    // 광역 강원
+  return codes.filter(function(c){return c!=='L1020300';});
+}
+function resolveBare(token, prov){ return _stripTaebaek((token||'').trim(), _resolveBareRaw(token, prov)); }
+function _resolveBareRaw(token, prov){
   token=(token||'').trim(); if(!token) return [];
   if(FTABLE[token]) return FTABLE[token].slice();   // v7.11: 대조표 우선(탐욕적 매칭 건너뜀)
   if(FALIAS[token]) return FALIAS[token].slice();
