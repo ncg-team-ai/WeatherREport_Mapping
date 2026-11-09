@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>예.특보구역 매핑 v9.3</title>
+<title>예.특보구역 매핑 v9.4</title>
 <style>
   :root{
     --bg:#f6f7f9; --panel:#ffffff; --line:#e2e6ea; --line2:#eef1f4;
@@ -90,7 +90,7 @@
 <div class="app">
   <aside class="left">
     <div class="brand">
-      <h1>예.특보구역 매핑 v9.3</h1>
+      <h1>예.특보구역 매핑 v9.4</h1>
       <p>통보문 텍스트를 붙여넣고 색을 고르면 한반도 235개 특보구역에 자동으로 칠해집니다. 베이스·색깔별 벡터로 내보내기.</p>
     </div>
     <div class="scroll">
@@ -965,12 +965,41 @@ function _stripTaebaek(token, codes){
        그래서 제거하지 않고 남겨 둔다(도구 고유 어휘가 늘어날 때의 안전판).
        두 번 걸면 명시 호출 '태백'까지 지워지므로 MG 경로에는 여전히 안 건다.
    ══════════════════════════════════════════════════════════════════════════ */
+/* ═══ v9.4: 군위군(L1070200) 대구 편입 ═══════════════════════════════════════
+   사실: 2023-07-01 「경상북도와 대구광역시 간 관할구역 변경에 관한 법률」로 군위군은
+         대구광역시 소속이다. 특보구역 235 대조표도 L1070200 의 시도를 '대구광역시',
+         특보구역명을 '대구(군위)'로 적는다(전국_육상_특보구역_235_검증.xlsx).
+   증상: MG 는 B68 예보구역 단위로 전개하는데, 군위는 예보구역상 FT0051 '경북중남부내륙'
+         (영천·경산·청도와 한 덩어리)에 들어 있고 FT0046 '대구내륙'은 3구역뿐이다.
+         그래서 '대구'·'대구시'·'대구광역시' = 3구역(군위 백지), '대구.경북북부' 도 군위 누락.
+         (폴백 경로 codesInProvs(['대구'])는 PROV=대구 라 원래 4구역 — MG 경로만 빠졌다.)
+   방식: 구역식의 최상위 '.' 토큰 중 하나라도 대구 전체(대구/대구시/대구광역시)를 뜻하면
+         군위를 더한다. '(군위 제외)' 가 명시되면 더하지 않는다.
+         ⚠ 예보 어휘(대구내륙·경북중남부내륙·경북권중남부내륙 등)는 건드리지 않는다 —
+           그 값은 메테오 사전과 공유하는 단일 진실원천이다.
+   ══════════════════════════════════════════════════════════════════════════ */
+const GUNWI = 'L1070200';
+const DAEGU_WHOLE = new Set(['대구','대구시','대구광역시']);
+function _namesDaeguWhole(token){
+  if(/군위\s*제외/.test(token)) return false;
+  const parts=[]; let depth=0, cur='';
+  for(const ch of String(token).replace(/[·ㆍ・]/g,'.').replace(/\s+/g,'')){
+    if(ch==='(') depth++; else if(ch===')') depth=Math.max(0,depth-1);
+    if(ch==='.' && depth===0){ parts.push(cur); cur=''; } else cur+=ch;
+  }
+  parts.push(cur);
+  return parts.some(p=>DAEGU_WHOLE.has(p.replace(/\([^()]*\)/g,'')));
+}
+function _withGunwi(token, codes){
+  if(codes.includes(GUNWI) || !_namesDaeguWhole(token)) return codes;
+  return codes.concat([GUNWI]);
+}
 function resolveBare(token, prov){
   const t = (token||'').trim();
   if(t){
     try{
       const hit = MG.codes(t);
-      if(hit.length) return hit;                    // MG 성공 → 그대로 채택(메테오와 동일 값)
+      if(hit.length) return _withGunwi(t, hit);     // MG 성공 → 메테오 값 + 군위 편입(v9.4)
     }catch(e){ /* MG 실패는 조용히 폴백 */ }
   }
   return _stripTaebaek(t, _resolveBareRaw(token, prov));   // 기존 사전 경로(도구 고유 기능 보존)
