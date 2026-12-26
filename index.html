@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>예.특보구역 매핑 v9.4</title>
+<title>예.특보구역 매핑 v9.5</title>
 <style>
   :root{
     --bg:#f6f7f9; --panel:#ffffff; --line:#e2e6ea; --line2:#eef1f4;
@@ -90,7 +90,7 @@
 <div class="app">
   <aside class="left">
     <div class="brand">
-      <h1>예.특보구역 매핑 v9.4</h1>
+      <h1>예.특보구역 매핑 v9.5</h1>
       <p>통보문 텍스트를 붙여넣고 색을 고르면 한반도 235개 특보구역에 자동으로 칠해집니다. 베이스·색깔별 벡터로 내보내기.</p>
     </div>
     <div class="scroll">
@@ -181,7 +181,7 @@ Object.assign(FZONE, {
   "경기동부":["L1011400", "L1013400", "L1012200", "L1012300", "L1011100", "L1014410", "L1014420", "L1013910", "L1013920", "L1011200", "L1013000", "L1011300", "L1012800"],
   "강원북부":["L1022810", "L1022910", "L1021300", "L1021400", "L1022120", "L1022220", "L1022320", "L1022820", "L1022920", "L1022110", "L1022210", "L1022310"]
 });
-const ZALIAS = {"L1013600":["옹진(서해5도 제외)"],"L1031910":["보령(보령도서 제외)"],"L1052200":["신안"],"L1013710":["파주북동부"],"L1070200":["대구(군위)"],"L1083010":["하동서북부"]};
+const ZALIAS = {"L1013600":["옹진(서해5도 제외)"],"L1031910":["보령(보령도서 제외)"],"L1052200":["신안","신안(흑산면 제외)","신안군(흑산면 제외)"],"L1013710":["파주북동부"],"L1070200":["대구(군위)"],"L1083010":["하동서북부"]};
 const PROVS = ['강원','경기','경남','경북','전남','전북','충남','충북','제주','서울','인천','대구','대전','부산','울산','광주','세종'];
 const ALIAS = {'수도권':['서울','인천','경기'],'충청':['대전','세종','충남','충북'],'충청권':['대전','세종','충남','충북']};
 const PALETTE = ['#2f80ed','#eb5757','#27ae60','#9b51e0','#f2994a','#2d9cdb','#bb6bd9','#219653','#e0567a','#56ccf2','#f2c94c','#6b7cff'];
@@ -1046,6 +1046,7 @@ function _resolveBareRaw(token, prov){
   const t=token.replace(/도$/,'');
   if(FZONE[t+'도']) return FZONE[t+'도'].slice();
   if(FZONE[t]) return FZONE[t].slice();                          // NEW: '서울.인천.경기도'→'서울.인천.경기'
+  if(/^전남광주통합(특별)?시$/.test(token)) return codesInProvs(['전남','광주']);   // v9.5: 통합시 단독 = 전남+광주 34구역(흑산도.홍도·거문도.초도 포함)
   if(ALIAS[token]) return codesInProvs(ALIAS[token]);
   if(ALIAS[t]) return codesInProvs(ALIAS[t]);
   if(SIDONAMES[token]) return codesInProvs([SIDONAMES[token]]);   // 괄호 없는 시도명 → 시도 전체(인천은 제외→육지)
@@ -1193,8 +1194,21 @@ function normNotice(t){
     .replace(/\s*[-–—]\s*(?=\()/g,'/')                                     // v7.10: '(권역' 앞 대시 구분자 → 슬래시 (안전장치)
     .replace(/\t+/g,',');                                                  // 남은 탭 → 쉼표
 }
+/* v9.5: 괄호가 줄을 넘으면 다음 줄과 이어 읽는다.
+   예) '전남광주통합시(장성,⏎무안남부)' — 줄마다 따로 읽으면 '무안남부)' 가 못 찾은 이름이 된다. */
+function joinOpenParens(text){
+  const L=text.split(/\r?\n/), out=[];
+  const depth=s=>(s.match(/\(/g)||[]).length-(s.match(/\)/g)||[]).length;
+  const newItem=s=>/^\s*[o○\-•*∘·]/.test(s) || s.indexOf(':')>=0;   // 새 항목 줄은 잇지 않는다
+  for(let i=0;i<L.length;i++){
+    let s=L[i], j=i;
+    while(depth(s)>0 && j+1<L.length && L[j+1].trim() && !newItem(L[j+1]) && j-i<20) s+=' '+L[++j].trim();
+    if(j>i && depth(s)===0){ out.push(s); i=j; } else out.push(L[i]);   // 끝내 안 닫히면 원래 줄 그대로
+  }
+  return out.join('\n');
+}
 function parseRegions(text){
-  text=normNotice(text);
+  text=joinOpenParens(normNotice(text));
   const out=[];
   text.split(/\r?\n/).forEach(line=>{
     let s=line.trim(); if(!s) return;
@@ -1337,7 +1351,7 @@ function escapeAttr(s){ return (s||'').replace(/"/g,'&quot;'); }
 
 function splitBulk(perLine){
   const raw=document.getElementById('bulk').value;
-  const lines=raw.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const lines=joinOpenParens(raw).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);   // v9.5: 줄을 나누기 전에 열린 괄호부터 잇는다
   const regionLines=lines.filter(l=>resolveText(l).codes.size>0);
   if(!regionLines.length){ alert('붙여넣은 글에서 인식되는 지역을 찾지 못했습니다. 지역명을 확인해 주세요.'); return; }
   document.getElementById('cards').innerHTML=''; cards=[];
